@@ -1,0 +1,15 @@
+falkordb
+python-dotenv
+pydantic
+numpy
+sentence-transformers
+mcp<2
+openai
+fastapi
+uvicorn
+python-multipart
+pytest
+langfuse
+# Optional:
+# faster-whisper     (audio uploads -> transcript)
+# falkordblite       (embedded FalkorDB, no Docker; Linux/macOS)

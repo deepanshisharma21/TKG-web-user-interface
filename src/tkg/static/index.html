@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ask your meetings</title>
+  <style>
+    body { font-family: sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+    #log div { padding: 12px 16px; margin: 10px 0; border-radius: 8px; white-space: pre-wrap; }
+    .q { background: #eeeefc; }
+    .a { background: #f4f4f4; }
+    #question { width: 75%; padding: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Ask your meetings</h1>
+
+  <p>
+    Upload a recording or transcript (optional):
+    <input type="file" id="file">
+    <button onclick="upload()">Upload</button>
+  </p>
+  <p id="status"></p>
+
+  <div id="log"></div>
+
+  <input id="question" placeholder="Type any question in plain English"
+         onkeydown="if(event.key==='Enter') ask()">
+  <button onclick="ask()">Ask</button>
+
+  <script>
+    let uploadId = null;
+
+    function add(cls, text) {
+      const d = document.createElement("div");
+      d.className = cls;
+      d.textContent = text;
+      document.getElementById("log").appendChild(d);
+    }
+
+    async function ask() {
+      const box = document.getElementById("question");
+      const question = box.value.trim();
+      if (!question) return;
+      add("q", question);
+      box.value = "";
+      const body = { question };
+      if (uploadId) body.upload_id = uploadId;
+      try {
+        const r = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        add("a", data.answer || JSON.stringify(data));
+      } catch (e) {
+        add("a", "Error: " + e);
+      }
+    }
+
+    async function upload() {
+      const f = document.getElementById("file").files[0];
+      if (!f) return;
+      const status = document.getElementById("status");
+      const fd = new FormData();
+      fd.append("file", f);
+      status.textContent = "Uploading...";
+      const r = await fetch("/upload", { method: "POST", body: fd });
+      const data = await r.json();
+      const jobId = data.job_id;
+      status.textContent = "Processing...";
+      const timer = setInterval(async () => {
+        const s = await (await fetch("/upload/" + jobId)).json();
+        if (s.status === "done" || s.status === "completed" || s.upload_id) {
+          uploadId = s.upload_id || data.upload_id;
+          status.textContent = "Ready. Questions now use your upload.";
+          clearInterval(timer);
+        } else if (s.status === "failed" || s.status === "error") {
+          status.textContent = "Failed: " + (s.error || "");
+          clearInterval(timer);
+        }
+      }, 2000);
+    }
+  </script>
+</body>
+</html>
