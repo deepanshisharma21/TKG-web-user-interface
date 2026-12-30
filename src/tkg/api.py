@@ -53,6 +53,29 @@ class AskBody(BaseModel):
     question: str
     upload_id: str | None = None          # None = the shared sample meetings
 
+@app.get("/transcript")
+def transcript(upload_id: str | None = None):
+    if not db_up():
+        raise HTTPException(503, "The database is not running. Start it with: docker start falkordb-new")
+    if upload_id:
+        if not upload_exists(upload_id):
+            raise HTTPException(404, "That recording is no longer available.")
+        name = graph_name_for(upload_id)
+    else:
+        name = default_graph_name()
+    if not graph_exists(name):
+        raise HTTPException(404, "No meetings are loaded yet.")
+
+    from falkordb import FalkorDB
+    client = FalkorDB(host=os.getenv("FALKORDB_HOST", "localhost"),
+                      port=int(os.getenv("FALKORDB_PORT", "6379")))
+    rows = client.select_graph(name).ro_query(
+        "MATCH (m:Meeting)-[:HAS_UTTERANCE]->(u:Utterance) "
+        "RETURN m.meeting_id, m.date, u.speaker_label, u.text "
+        "ORDER BY m.date, m.meeting_id, u.idx"
+    ).result_set
+    return [{"meeting": r[0], "date": r[1], "speaker": r[2], "text": r[3]} for r in rows]
+
 
 @app.get("/health")
 def health():
